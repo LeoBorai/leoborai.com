@@ -1,6 +1,6 @@
 ---
 name: bevy-ecs-expert
-description: "Write idiomatic, high-performance Bevy 0.19 ECS code in Rust: components, required components, BSN scenes, queries, systems, resources-as-components, observers and messages, relationships, scheduling, and parallelism. Use this skill whenever the user mentions Bevy, `bevy_ecs`, ECS architecture in Rust, or is writing game logic with entities/components/systems — and especially when porting code from Bevy 0.14–0.18, since nearly every ECS API was renamed across those releases."
+description: "Write idiomatic, high-performance Bevy 0.20 ECS code in Rust: components, required components, BSN scenes, queries, systems, resources-as-components, observers and messages, relationships, scheduling, and parallelism. Use this skill whenever the user mentions Bevy, `bevy_ecs`, ECS architecture in Rust, or is writing game logic with entities/components/systems — and especially when porting code from Bevy 0.14–0.19, since nearly every ECS API was renamed across those releases."
 ---
 
 # Bevy ECS Expert
@@ -11,18 +11,19 @@ Guidance for building game logic on Bevy's data-oriented ECS. Covers how to mode
 
 ## Version scope
 
-**This skill targets Bevy 0.19** (released 18 June 2026). Bevy is pre-1.0 and breaks its ECS API nearly every release, so version discipline matters more here than in most Rust crates. Two habits worth keeping:
+**This skill targets Bevy 0.20.1** (0.20 released 8 October 2026; requires Rust 1.97.1 or newer). Bevy is pre-1.0 and breaks its ECS API nearly every release, so version discipline matters more here than in most Rust crates. Two habits worth keeping:
 
-- **Pin the version.** `bevy = "0.19"` in `Cargo.toml`. Never mix advice across releases.
+- **Pin the version.** `bevy = "0.20.1"` in `Cargo.toml`. Never mix advice across releases.
 - **Assume older code is stale.** Most Bevy code in the wild (and most model training data) targets 0.14–0.16. Before copying a snippet, check it against the [renames cheat sheet](#renames-cheat-sheet) at the end of this file.
 
 If the user is on a different version, say so plainly and point them at the [migration guides](https://bevy.org/learn/migration-guides/) rather than guessing which APIs existed when.
 
-Three things changed in 0.19 that reshape how idiomatic code looks:
+Changes in 0.20 that break or reshape 0.19 code:
 
-1. **BSN** — a new scene system (`bsn!` macro) that largely replaces bundle-spawning functions.
-2. **Resources are components** — stored on singleton entities, unifying the two data models.
-3. **Contiguous query iteration** — table slices exposed for SIMD/autovectorization.
+1. **BSN syntax** — entities in lists are separated by `--`, scene references need `@`, and `template_value` is no longer needed.
+2. **Lifecycle observers** — `On<Add, T>` is now `On<Add<T>>`.
+3. **`iter_many*` yields `Result`** — call `.matched()` for the old skip-missing behavior.
+4. **Pointer events are flat** — `On<Pointer<Press>>` is now `On<PointerPress>`.
 
 ## When to Use This Skill
 
@@ -89,7 +90,7 @@ Prefer observers to hooks for game logic; hooks are for maintaining invariants t
 
 ## 2. Spawning: prefer BSN
 
-Bevy 0.19 introduces BSN (Bevy Scene Notation). `bsn!` produces an `impl Scene`, which is composable, patchable, and resolves its own asset dependencies — so scene functions no longer need every `AssetServer`/`Assets<T>` threaded through them.
+BSN (Bevy Scene Notation) arrived in 0.19, and 0.20 revised its syntax. `bsn!` produces an `impl Scene`, which is composable, patchable, and resolves its own asset dependencies — so scene functions no longer need every `AssetServer`/`Assets<T>` threaded through them.
 
 ```rust
 fn player() -> impl Scene {
@@ -98,8 +99,9 @@ fn player() -> impl Scene {
         Health(100.0)
         Sprite { image: "player.png" }   // asset path resolved by the template
         Children [
-            Sword,
-            Shield,
+            Sword
+            --
+            Shield
         ]
     }
 }
@@ -111,6 +113,28 @@ fn setup(mut commands: Commands) {
 
 Only the fields you name are written; everything else takes its `Default`. Layering one scene over another patches it, which is what makes widget-style composition work.
 
+Syntax rules in 0.20:
+
+- Separate entities with `--`. Commas and `()` around entities are deprecated.
+- Prefix every scene reference with `@`: `@enemy()`, `@scene_variable`, `@{expression}`.
+- Write component values directly: `Transform::from_xyz(0.0, 1.0, 0.0)`, `my_component.clone()`. Remove `template_value(...)` wrappers.
+- Enums need only `Default + Clone`, but a struct variant must list all its fields.
+- Write `bsn_list! { ... }` with braces, so `rustfmt` leaves it alone.
+
+**`Ready` (0.20)** fires for each entity in a scene after the entity and its descendants are fully spawned. `Add` runs top-down, before children exist, so use `Ready` for logic that needs the whole hierarchy:
+
+```rust
+use bevy::scene::Ready; // not in the prelude
+
+fn squad() -> impl Scene {
+    bsn! {
+        Squad
+        on(|ready: On<Ready>| info!("squad {} is ready", ready.entity))
+        Children [ Sword -- Shield ]
+    }
+}
+```
+
 **`SceneComponent` solves the "is the whole scene there?" problem.** Deriving it ties a component to a scene and guarantees that if the component is present, its scene was spawned with it:
 
 ```rust
@@ -120,7 +144,7 @@ struct Player { score: usize }
 impl Player {
     fn scene() -> impl Scene {
         bsn! {
-            Children [ LeftHand, RightHand ]
+            Children [ LeftHand -- RightHand ]
         }
     }
 }
@@ -135,7 +159,7 @@ Tuple spawning still works and is fine for simple, dependency-free entities:
 commands.spawn((Player, Velocity(Vec2::new(10.0, 0.0)), Transform::default()));
 ```
 
-Caveats worth stating to users: there is no first-party `.bsn` asset loader yet in 0.19 (code-driven only), and glTF still loads through the old path — `commands.spawn(WorldAssetRoot(asset_server.load("scene.gltf#Scene0")))`.
+Caveats worth stating to users: there is no first-party `.bsn` asset loader in 0.20 (code-driven only), and glTF still loads through the old path — `commands.spawn(WorldAssetRoot(asset_server.load("scene.gltf#Scene0")))`.
 
 ---
 
@@ -168,6 +192,17 @@ fn aim_camera(
 ```
 
 Errors reach the app's error handler, which panics by default; override with `FallbackErrorHandler` (renamed from `DefaultErrorHandler` in 0.19) or per-system via `.pipe(...)`.
+
+0.20 adds two things. Panics in systems become errors and reach the same handler, which re-panics by default. `BevyError` also gets `context` / `with_context`, which work on `Option` too:
+
+```rust
+fn load_config() -> Result {
+    let text = std::fs::read_to_string("config.ron").context("Failed to read config")?;
+    Ok(())
+}
+```
+
+Exclusive systems are now ordinary function systems: `&mut World` may appear at any parameter position, as long as no other parameter conflicts with it.
 
 Fallible system params control whether the system runs at all: `Single<D, F>` requires exactly one match and silently skips otherwise, `Populated<D, F>` requires at least one, `Option<Single<D, F>>` allows zero or one. Reach for these instead of `query.single()?` when "no match" is a normal frame state — it keeps the skip cheap and intentional.
 
@@ -202,6 +237,19 @@ fn simulate(mut query: Query<(&mut Transform, &Velocity)>) {
 
 Two systems can't hold conflicting access to the same component; if one system needs both, use `ParamSet` or disjoint filters (see [Troubleshooting](#troubleshooting)).
 
+**Querying a list of entities (0.20).** `iter_many`, `iter_many_mut`, and their unique/parallel variants now yield `Result<Item, QueryEntityError>`, so missing entities are no longer silently skipped:
+
+```rust
+fn heal_squad(squad: Res<SquadMembers>, mut health: Query<&mut Health>) {
+    let mut iter = health.iter_many_mut(&squad.0).matched(); // skip non-matches
+    while let Some(mut hp) = iter.fetch_next() {
+        hp.0 += 1.0;
+    }
+}
+```
+
+Sorted `iter_many` iterators have no `.matched()`; use `.flat_map(Result::ok)`.
+
 **Generic code note:** 0.19 added nested query access (data from multiple entities per item), so iteration methods now require an `IterQueryData` bound. Concrete queries are unaffected; generic helpers may need `fn f<D: IterQueryData>(...)`.
 
 ---
@@ -219,7 +267,7 @@ fn award_points(mut score: ResMut<Score>) {
 }
 ```
 
-Under the hood in 0.19 they're components on singleton entities, which has real consequences:
+Since 0.19 they're components on singleton entities, which has real consequences:
 
 - **`Resource` is a subtrait of `Component`.** A type can no longer derive both. If you had `#[derive(Component, Resource)]`, split it into two types — otherwise inserting the component will despawn the resource entity, and `Query<&T>` will surface the resource.
 - **Broad queries can now conflict with resource access.** `Query<EntityMut>` alongside `Res<Foo>` is a conflict; filter with `Without<IsResource>` (a marker on every resource entity).
@@ -248,6 +296,9 @@ fn main() {
 - Prefer `.before()` / `.after()` on named system sets over ad-hoc chains as the app grows.
 - Name system sets with a `Systems` suffix (`CombatSystems`, not `CombatSet`) — this became the upstream convention in 0.17 and ecosystem crates follow it.
 - Put simulation in `FixedUpdate`, rendering-adjacent and input work in `Update`.
+- `.chain_weak()`, `.before_weak()`, and `.after_weak()` (0.20) keep an order only between systems whose data access conflicts. Don't use them if the order depends on something the scheduler can't see (atomics, channels, interior mutability).
+- Several built-in schedules (rendering, UI layout) now use weak ordering. Add an explicit `.after(...)` if your system relied on untracked side effects there.
+- To catch hidden order dependencies, enable the `debug` feature and set `ScheduleBuildSettings::shuffle_seed`.
 - 0.19 replaced `ExecutorKind` with executor instances: `schedule.set_executor(SingleThreadedExecutor::new())`.
 
 Scene functions can be turned straight into spawn systems: `.add_systems(Startup, level.spawn())`.
@@ -289,9 +340,11 @@ fn setup(app: &mut App) {
 
 `#[derive(Event)]` is global/untargeted; `#[derive(EntityEvent)]` targets the `entity` field and also runs global observers. Add `#[entity_event(propagate)]` to bubble up the `ChildOf` hierarchy.
 
-Lifecycle events are observed the same way: `On<Add, Enemy>`, `On<Insert, T>`, `On<Discard, T>`, `On<Remove, T>`, `On<Despawn, T>`.
+Lifecycle events are observed the same way: `On<Add<Enemy>>`, `On<Insert<T>>`, `On<Discard<T>>`, `On<Remove<T>>`, `On<Despawn<T>>`. In 0.20 the component moved inside the event type, and `On` lost its second generic. Observers for dynamic component IDs use `On<Add<()>>`.
 
-New in 0.19, observers accept run conditions:
+Pointer (picking) events are flat in 0.20: `PointerPress`, not `Pointer<Press>`. Pointer data sits in the `pointer` field (`press.pointer.id`, `press.pointer.position`).
+
+Since 0.19, observers accept run conditions:
 
 ```rust
 app.add_observer(on_damage.run_if(|paused: Res<Paused>| !paused.0));
@@ -319,7 +372,7 @@ struct StoredIn(Entity);
 struct Inventory(Vec<Entity>);
 ```
 
-Bevy rejects self-referential relationships by default (a self-`ChildOf` would loop forever during traversal). For purely semantic relations, opt in with `#[relationship(relationship_target = ..., allow_self_referential)]` — new in 0.19.
+Bevy rejects self-referential relationships by default (a self-`ChildOf` would loop forever during traversal). For purely semantic relations, opt in with `#[relationship(relationship_target = ..., allow_self_referential)]` — added in 0.19.
 
 ---
 
@@ -338,6 +391,8 @@ fn decay(mut query: Query<(&mut Health, &Decay)>) {
 ```
 
 It only returns `Ok` for dense queries: all fetched components must use table storage, and `Changed`/`Added` filters disqualify it (`With`/`Without` are fine). Since that's a static property of the query type, unwrapping is safe outside generic code. `bypass_change_detection()` drops the change-tick overhead for another increment of speed.
+
+**Change ticks per column (0.20).** Bevy now also stores one summary tick per table column, so `Changed<T>` can skip a whole untouched column. No code change needed.
 
 **Delayed commands (0.19)** replace hand-rolled timers:
 
@@ -359,7 +414,7 @@ There's no built-in cancellation — embed the originating `Entity` if the actio
 - ✅ Return `Result` from systems and use `?`; reserve `unwrap()` for genuine invariants.
 - ✅ Let the scheduler parallelize — order only what must be ordered.
 - ❌ Don't use `RefCell`, `Mutex`, or other interior mutability inside components to dodge the borrow checker; that hides access from the scheduler and defeats parallelism.
-- ❌ Don't declare a type as both `Component` and `Resource` (impossible in 0.19, and it was a footgun before).
+- ❌ Don't declare a type as both `Component` and `Resource` (impossible since 0.19, and it was a footgun before).
 - ❌ Don't spawn a `SceneComponent` directly — use `spawn_scene` with `@`.
 - ❌ Don't copy Bevy snippets from blog posts or Stack Overflow without version-checking them.
 
@@ -390,9 +445,9 @@ Adding `.chain()` does *not* fix this, and is the most common wrong answer.
 
 ## Renames cheat sheet
 
-Most common breakages when reading pre-0.19 code:
+Most common breakages when reading pre-0.20 code:
 
-| Old | Current (0.19) | Since |
+| Old | Current (0.20) | Since |
 |---|---|---|
 | `time.delta_seconds()` | `time.delta_secs()` | 0.16 |
 | `EventWriter` / `EventReader` / `Events<T>` | `MessageWriter` / `MessageReader` / `Messages<T>` | 0.17 |
@@ -407,12 +462,24 @@ Most common breakages when reading pre-0.19 code:
 | `SceneRoot` / `DynamicScene` / `bevy_scene` (old) | `WorldAssetRoot` / `DynamicWorld` / `bevy_world_serialization` | 0.19 |
 | `MySet` naming for system sets | `MySystems` | 0.17 |
 | Bundles as the unit of construction | required components, then BSN scenes | 0.15, 0.19 |
+| `On<Add, T>` (same for other lifecycle events) | `On<Add<T>>` | 0.20 |
+| `Children [ A, B ]` in `bsn!` | `Children [ A -- B ]` | 0.20 |
+| `scene_fn()` / `{expr}` scene references in `bsn!` | `@scene_fn()` / `@{expr}` | 0.20 |
+| `template_value(x)` | `x` | 0.20 |
+| `iter_many(..)` yielding items | `iter_many(..).matched()` | 0.20 |
+| `On<Pointer<Press>>` | `On<PointerPress>` | 0.20 |
+| `NextState::set_if_neq` | `NextState::set_if_different` | 0.20 |
+| `DeferredWorld::query(&mut state)` | `state.query_mut(&mut world)` | 0.20 |
+| `FilteredResources` and its builders | `QueryBuilder` / `QueryParamBuilder` | 0.20 |
+| `ExclusiveSystemParam` and related traits | `SystemParam` | 0.20 |
+| `ComponentInfo::id()` | keep the `ComponentId` you looked it up with | 0.20 |
+| `ui::widgets::Button` / `Interaction` | `ui_widgets::Button` / `Hovered` + `Pressed` | 0.20 |
 
 Also check `Cargo.toml`: as of 0.19 the `audio` and `ui` features are no longer implied by `2d`/`3d`, so a `default-features = false` setup may silently lose them.
 
 ## References
 
-- Release notes: <https://bevy.org/news/bevy-0-19/>
-- Migration guide 0.18 → 0.19: <https://bevy.org/learn/migration-guides/0-18-to-0-19>
-- API docs: <https://docs.rs/bevy/0.19.0/bevy/>
-- Official examples (authoritative for current idiom): <https://github.com/bevyengine/bevy/tree/v0.19.0/examples>
+- Release notes: <https://bevy.org/news/bevy-0-20/>
+- Migration guide 0.19 → 0.20: <https://bevy.org/learn/migration-guides/0-19-to-0-20>
+- API docs: <https://docs.rs/bevy/0.20.1/bevy/>
+- Official examples (authoritative for current idiom): <https://github.com/bevyengine/bevy/tree/v0.20.1/examples>
