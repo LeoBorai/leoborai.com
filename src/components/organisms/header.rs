@@ -43,11 +43,13 @@ pub fn Header(path: String) -> Element {
                             }
                         }
                     }
+                    XmasToggle {}
                     ThemeToggle {}
                 }
                 div { class: "flex h-14 items-center justify-between px-4 md:hidden",
                     Brand {}
                     div { class: "flex h-full items-center",
+                        XmasToggle {}
                         ThemeToggle {}
                         button {
                             r#type: "button",

@@ -1,3 +1,8 @@
+---
+name: dioxus-ssg-cloudflare-pages
+description: "Build a static site in Rust with Dioxus SSR (dioxus-ssr) that renders every page to HTML at build time and deploys to Cloudflare Pages with wrangler. Use this skill whenever the user mentions Dioxus static site generation, dioxus-ssr, SSG in Rust, or deploying a Rust-generated site to Cloudflare Pages, with no WASM, hydration, dx CLI or Node."
+---
+
 # Static sites with Dioxus SSR on Cloudflare Pages
 
 ## The model

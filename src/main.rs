@@ -29,6 +29,7 @@ use crate::pages::{Page, Root, RootProps};
 
 const APP_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/app.css"));
 const SITE_JS: &str = include_str!("../assets/site.js");
+const XMAS_MP3: &[u8] = include_bytes!("../assets/sounds/xmas.mp3");
 
 const TITLE: &str = "Leo Borai | Rust Software Engineer";
 const DESCRIPTION: &str = "Leo Borai is a Rust Software Engineer with expertise in building efficient and reliable software solutions.";
@@ -49,9 +50,17 @@ const CACHE_HEADERS: &str = "/assets/*
 /// Applies the saved theme (falling back to the OS preference) before first paint.
 const THEME_SCRIPT: &str = "try{var t=localStorage.getItem('theme');if(t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches)document.documentElement.classList.add('dark')}catch(e){}";
 
+/// Christmas special: season is Dec 24 - Jan 1 (visitor's local date, any year).
+/// In season, `html.xmas-season` shows the toggle button and `html.xmas` enables the
+/// theme unless the visitor opted out (`localStorage.xmas === '0'`).
+/// `?xmas=1` / `?xmas=0` force the theme on/off for previews (not persisted); the
+/// button is still only shown inside the season.
+const XMAS_SCRIPT: &str = "try{var d=new Date(),m=d.getMonth(),n=d.getDate(),c=document.documentElement,q=new URLSearchParams(location.search).get('xmas'),s=(m===11&&n>=24)||(m===0&&n===1),o=q?q==='1':s&&localStorage.getItem('xmas')!=='0';if(s)c.classList.add('xmas-season');if(o)c.classList.add('xmas')}catch(e){}";
+
 struct Assets {
     css: String,
     js: String,
+    xmas_audio: String,
 }
 
 struct Site {
@@ -174,9 +183,15 @@ fn write_assets(out: &Path) -> Result<Assets> {
     fs::write(dir.join(&css), APP_CSS)?;
     fs::write(dir.join(&js), SITE_JS)?;
 
+    let mut hasher = std::hash::DefaultHasher::new();
+    XMAS_MP3.hash(&mut hasher);
+    let xmas_audio = format!("xmas.{:08x}.mp3", hasher.finish() as u32);
+    fs::write(dir.join(&xmas_audio), XMAS_MP3)?;
+
     Ok(Assets {
         css: format!("/assets/{css}"),
         js: format!("/assets/{js}"),
+        xmas_audio: format!("/assets/{xmas_audio}"),
     })
 }
 
@@ -263,6 +278,8 @@ impl Site {
 <link rel="canonical" href="https://github.com/LeoBorai">
 <link rel="icon" href="/favicon.ico" type="image/x-icon">
 <script>{THEME_SCRIPT}</script>
+<script>{XMAS_SCRIPT}</script>
+<meta name="xmas-audio" content="{xmas_audio}">
 <link rel="stylesheet" href="{css}">
 <script src="{js}" defer></script>
 </head>
@@ -273,6 +290,7 @@ impl Site {
 "##,
             css = self.assets.css,
             js = self.assets.js,
+            xmas_audio = self.assets.xmas_audio,
         )
     }
 }

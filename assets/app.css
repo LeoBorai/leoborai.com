@@ -113,3 +113,131 @@
 .prose pre span {
 	font-family: inherit;
 }
+
+/* ── Christmas special (html.xmas, Dec 24 - Jan 1; see XMAS_SCRIPT in main.rs) ── */
+.xmas {
+	--color-accent: #c8283c;
+	--xmas-green: #1f8a4c;
+	--xmas-gold: #f5b73b;
+}
+
+.xmas.dark {
+	--color-accent: #ff6b78;
+	--xmas-green: #3ecf7a;
+}
+
+.xmas body {
+	background-image: radial-gradient(ellipse 80% 40% at 50% 0, rgb(200 40 60 / 0.1), transparent),
+		radial-gradient(ellipse 60% 30% at 50% 100%, rgb(31 138 76 / 0.08), transparent);
+	background-attachment: fixed;
+}
+
+/* candy-cane ribbon + string of lights along the top edge */
+.xmas body::before {
+	content: '';
+	position: fixed;
+	inset: 0 0 auto 0;
+	height: 6px;
+	z-index: 60;
+	pointer-events: none;
+	background: repeating-linear-gradient(
+		-45deg,
+		var(--color-accent) 0 10px,
+		#fff 10px 20px
+	);
+}
+
+.xmas body::after {
+	content: '';
+	position: fixed;
+	inset: 6px 0 auto 0;
+	height: 14px;
+	z-index: 60;
+	pointer-events: none;
+	background-image: radial-gradient(circle at 50% 5px, var(--c) 0 4px, transparent 5px);
+	background-size: 36px 14px;
+	--c: #ff4d5e;
+	animation: xmas-lights 6s steps(1) infinite;
+	filter: drop-shadow(0 0 4px var(--c));
+}
+
+@keyframes xmas-lights {
+	0% { --c: #ff4d5e; }
+	25% { --c: #f5b73b; }
+	50% { --c: #3ecf7a; }
+	75% { --c: #5aa9ff; }
+}
+
+@property --c {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: #ff4d5e;
+}
+
+.xmas ::selection {
+	background: rgb(200 40 60 / 0.3);
+}
+
+.xmas a:hover {
+	text-shadow: 0 0 12px rgb(245 183 59 / 0.45);
+}
+
+[data-xmas-group] {
+	display: none;
+}
+
+.xmas-season [data-xmas-group] {
+	display: flex;
+}
+
+/* speaker slides in while the theme is on, collapses (and leaves tab order) otherwise */
+[data-sound-toggle] {
+	width: 0;
+	margin-left: -0.125rem; /* cancels the group's gap while collapsed */
+	opacity: 0;
+	overflow: hidden;
+	visibility: hidden;
+	transition:
+		width 0.25s ease,
+		margin-left 0.25s ease,
+		opacity 0.2s ease,
+		visibility 0s linear 0.25s;
+}
+
+.xmas [data-sound-toggle] {
+	width: 2rem;
+	margin-left: 0;
+	opacity: 1;
+	visibility: visible;
+	transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-sound-toggle] {
+		transition: none;
+	}
+}
+
+[data-sound-toggle][aria-pressed='true'] .snd-off,
+[data-sound-toggle][aria-pressed='false'] .snd-on {
+	display: none;
+}
+
+.xmas [data-xmas-toggle] {
+	color: var(--color-accent);
+}
+
+#snow {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 55;
+	pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.xmas body::after {
+		animation: none;
+	}
+}

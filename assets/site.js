@@ -318,4 +318,143 @@
 			attributeFilter: ['class']
 		});
 	})();
+	// ── Christmas theme: snow + opt-out toggle (classes set by the head script) ──
+	(() => {
+		let canvas = null;
+		let ctx = null;
+		let width = 0, height = 0, flakes = [], t = 0, raf = 0;
+
+		const make = (anywhere) => ({
+			x: Math.random() * width,
+			y: anywhere ? Math.random() * height : -10,
+			r: 0.8 + Math.random() * 2.6,
+			vy: 0.4 + Math.random() * 1.1,
+			sway: Math.random() * Math.PI * 2,
+			amp: 0.3 + Math.random() * 0.8
+		});
+
+		const resize = () => {
+			if (!canvas) return;
+			const dpr = window.devicePixelRatio || 1;
+			width = window.innerWidth;
+			height = window.innerHeight;
+			canvas.width = Math.ceil(width * dpr);
+			canvas.height = Math.ceil(height * dpr);
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			const count = Math.min(160, Math.round((width * height) / 9000));
+			flakes = Array.from({ length: count }, () => make(true));
+		};
+
+		const draw = () => {
+			raf = 0;
+			if (!canvas || document.hidden) return;
+			t += 0.01;
+			ctx.clearRect(0, 0, width, height);
+			const dark = root.classList.contains('dark');
+			// white flakes vanish on the light background: tint and outline them there
+			ctx.fillStyle = dark ? 'rgba(255,255,255,0.85)' : 'rgba(150,185,230,0.9)';
+			ctx.strokeStyle = 'rgba(90,130,190,0.35)';
+			for (const f of flakes) {
+				f.y += f.vy;
+				f.x += Math.sin(t * 2 + f.sway) * f.amp;
+				if (f.y > height + 10) Object.assign(f, make(false));
+				if (f.x < -10) f.x = width + 10;
+				else if (f.x > width + 10) f.x = -10;
+				ctx.beginPath();
+				ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+				ctx.fill();
+				if (!dark) ctx.stroke();
+			}
+			raf = requestAnimationFrame(draw);
+		};
+
+		const startSnow = () => {
+			if (canvas || reduced) return;
+			canvas = document.createElement('canvas');
+			canvas.id = 'snow';
+			canvas.setAttribute('aria-hidden', 'true');
+			document.body.appendChild(canvas);
+			ctx = canvas.getContext('2d');
+			resize();
+			raf = requestAnimationFrame(draw);
+		};
+
+		const stopSnow = () => {
+			cancelAnimationFrame(raf);
+			raf = 0;
+			canvas?.remove();
+			canvas = ctx = null;
+		};
+
+		window.addEventListener('resize', resize);
+		// pause while the tab is hidden
+		document.addEventListener('visibilitychange', () => {
+			if (canvas && !document.hidden && !raf) raf = requestAnimationFrame(draw);
+		});
+
+		// ── music: plays on repeat while the theme is on and sound is enabled ──
+		const src = $('meta[name="xmas-audio"]')?.content;
+		let audio = null;
+		let waiting = false;
+		const store = (key, value) => {
+			try {
+				localStorage.setItem(key, value);
+			} catch {
+				/* storage unavailable */
+			}
+		};
+		const soundEnabled = () => {
+			try {
+				return localStorage.getItem('xmas-sound') !== '0';
+			} catch {
+				return true;
+			}
+		};
+
+		const syncAudio = () => {
+			if (!src || !root.classList.contains('xmas') || !soundEnabled()) {
+				audio?.pause();
+				return;
+			}
+			if (!audio) {
+				audio = new Audio(src);
+				audio.loop = true;
+			}
+			audio.play().catch(() => {
+				// autoplay blocked: start on the first user gesture instead
+				if (waiting) return;
+				waiting = true;
+				const retry = () => {
+					waiting = false;
+					['pointerdown', 'keydown'].forEach((t) => removeEventListener(t, retry));
+					syncAudio();
+				};
+				['pointerdown', 'keydown'].forEach((t) => addEventListener(t, retry));
+			});
+		};
+
+		const sync = () => {
+			const on = root.classList.contains('xmas');
+			$$('[data-xmas-toggle]').forEach((btn) => btn.setAttribute('aria-pressed', String(on)));
+			$$('[data-sound-toggle]').forEach((btn) =>
+				btn.setAttribute('aria-pressed', String(soundEnabled()))
+			);
+			on ? startSnow() : stopSnow();
+			syncAudio();
+		};
+
+		$$('[data-xmas-toggle]').forEach((btn) =>
+			btn.addEventListener('click', () => {
+				store('xmas', root.classList.toggle('xmas') ? '1' : '0');
+				sync();
+			})
+		);
+		$$('[data-sound-toggle]').forEach((btn) =>
+			btn.addEventListener('click', () => {
+				store('xmas-sound', soundEnabled() ? '0' : '1');
+				sync();
+			})
+		);
+		sync();
+	})();
 })();
