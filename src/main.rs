@@ -29,6 +29,8 @@ use crate::pages::{Page, Root, RootProps};
 
 const APP_CSS: &str = include_str!(concat!(env!("OUT_DIR"), "/app.css"));
 const SITE_JS: &str = include_str!("../assets/site.js");
+const WEB_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/web.js"));
+const WEB_WASM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/web_bg.wasm"));
 const XMAS_MP3: &[u8] = include_bytes!("../assets/sounds/xmas.mp3");
 
 const TITLE: &str = "Leo Borai | Rust Software Engineer";
@@ -60,6 +62,8 @@ const XMAS_SCRIPT: &str = "try{var d=new Date(),m=d.getMonth(),n=d.getDate(),c=d
 struct Assets {
     css: String,
     js: String,
+    wasm_js: String,
+    wasm_bin: String,
     xmas_audio: String,
 }
 
@@ -184,6 +188,14 @@ fn write_assets(out: &Path) -> Result<Assets> {
     fs::write(dir.join(&js), SITE_JS)?;
 
     let mut hasher = std::hash::DefaultHasher::new();
+    WEB_WASM.hash(&mut hasher);
+    let wasm_hash = format!("{:08x}", hasher.finish() as u32);
+    let wasm_js = format!("web.{}.js", hash(&format!("{wasm_hash}{WEB_JS}")));
+    let wasm_bin = format!("web_bg.{wasm_hash}.wasm");
+    fs::write(dir.join(&wasm_js), WEB_JS)?;
+    fs::write(dir.join(&wasm_bin), WEB_WASM)?;
+
+    let mut hasher = std::hash::DefaultHasher::new();
     XMAS_MP3.hash(&mut hasher);
     let xmas_audio = format!("xmas.{:08x}.mp3", hasher.finish() as u32);
     fs::write(dir.join(&xmas_audio), XMAS_MP3)?;
@@ -191,6 +203,8 @@ fn write_assets(out: &Path) -> Result<Assets> {
     Ok(Assets {
         css: format!("/assets/{css}"),
         js: format!("/assets/{js}"),
+        wasm_js: format!("/assets/{wasm_js}"),
+        wasm_bin: format!("/assets/{wasm_bin}"),
         xmas_audio: format!("/assets/{xmas_audio}"),
     })
 }
@@ -280,6 +294,8 @@ impl Site {
 <script>{THEME_SCRIPT}</script>
 <script>{XMAS_SCRIPT}</script>
 <meta name="xmas-audio" content="{xmas_audio}">
+<meta name="wasm-js" content="{wasm_js}">
+<meta name="wasm-bin" content="{wasm_bin}">
 <link rel="stylesheet" href="{css}">
 <script src="{js}" defer></script>
 </head>
@@ -291,6 +307,8 @@ impl Site {
             css = self.assets.css,
             js = self.assets.js,
             xmas_audio = self.assets.xmas_audio,
+            wasm_js = self.assets.wasm_js,
+            wasm_bin = self.assets.wasm_bin,
         )
     }
 }

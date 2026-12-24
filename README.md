@@ -1,7 +1,7 @@
 # leoborai.com
 
 Personal website and blog. A static site written in Rust with [Dioxus](https://dioxuslabs.com) (`dioxus-ssr`),
-generated at build time and deployed to Cloudflare Pages. No Node.js, npm or `dx` CLI required.
+generated at build time and deployed to Cloudflare Pages. No Node.js, npm or `dx` CLI required (the `wasm32-unknown-unknown` rustup target is).
 
 ```bash
 cargo run --release          # writes the site to ./dist

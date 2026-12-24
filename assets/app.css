@@ -4,7 +4,7 @@
 
 /* class names live in the Rust components and the client script */
 @source "../src";
-@source "./site.js";
+@source "../web/src";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
