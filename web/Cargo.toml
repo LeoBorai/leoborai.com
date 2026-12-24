@@ -1,0 +1,49 @@
+[package]
+name = "web"
+version = "0.7.5"
+edition = "2024"
+publish = false
+
+# Built for wasm32 by ../build.rs; not part of the site crate's dependency graph.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# wasm-bindgen must match the CLI version pinned in ../build.rs exactly
+wasm-bindgen = "=0.2.130"
+js-sys = "0.3.107"
+
+[dependencies.web-sys]
+version = "0.3.107"
+features = [
+    "AddEventListenerOptions",
+    "CanvasRenderingContext2d",
+    "CssStyleDeclaration",
+    "Document",
+    "DomTokenList",
+    "Element",
+    "Event",
+    "EventTarget",
+    "HtmlAudioElement",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlMediaElement",
+    "MediaQueryList",
+    "MouseEvent",
+    "MutationObserver",
+    "MutationObserverInit",
+    "Navigator",
+    "Node",
+    "NodeList",
+    "Storage",
+    "Window",
+]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
